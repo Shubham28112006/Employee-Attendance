@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance & Payroll — Nexi Server</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @media print {
+            body { background: white !important; }
+            .print\:hidden { display: none !important; }
+            .print\:block { display: block !important; }
+            .shadow-xs, .shadow-sm, .shadow-md { box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-800">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal (No browser confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2 bg-rose-50 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-modal-title" class="text-lg font-bold text-slate-900">Confirm Action</h3>
+            </div>
+            <p id="confirm-modal-message" class="text-sm text-slate-600 mb-6 leading-relaxed">Are you sure you want to proceed?</p>
+            <div class="flex items-center justify-end gap-2.5">
+                <button id="confirm-cancel-btn" type="button" class="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                    Cancel
+                </button>
+                <button id="confirm-ok-btn" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors cursor-pointer">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Settings Modal -->
+    <div id="api-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i data-lucide="server" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900">Nexi Server Settings</h3>
+                </div>
+                <button id="api-modal-close" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                Leave blank (<code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">""</code>) when served directly from Nexi Server's <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">static/index.html</code>. Enter a full URL (e.g. <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">http://localhost:8080</code>) if running separately.
+            </p>
+            <form id="api-form" class="space-y-4">
+                <div>
+                    <label for="api-base-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Nexi Server Base URL</label>
+                    <input type="text" id="api-base-input" placeholder="e.g., http://localhost:8080 or leave empty" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm font-medium rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" id="api-reset-btn" class="text-xs font-semibold text-slate-500 hover:text-indigo-600 cursor-pointer">
+                        Reset to Same-Origin
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="api-modal-cancel" class="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs cursor-pointer">
+                            Connect / Retry
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add / Edit Person Modal -->
+    <div id="person-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i data-lucide="user-plus" class="w-5 h-5"></i>
+                    </div>
+                    <h3 id="person-modal-title" class="text-lg font-bold text-slate-900">Add Person</h3>
+                </div>
+                <button id="person-modal-close" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="person-form" class="space-y-4">
+                <input type="hidden" id="person-id-input">
+                <div>
+                    <label for="person-name-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Full Name *</label>
+                    <input type="text" id="person-name-input" required placeholder="e.g., Rohan Verma" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm font-semibold rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                </div>
+                <div>
+                    <label for="person-role-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Role / Label</label>
+                    <input type="text" id="person-role-input" placeholder="e.g., Site Engineer, Technician" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                </div>
+                <div>
+                    <label for="person-wage-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Daily Wage / One-Day Money (<span class="currency-symbol">₹</span>) *</label>
+                    <input type="number" id="person-wage-input" required min="0" step="any" placeholder="e.g., 750" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" id="person-modal-cancel" class="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" id="person-modal-save" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs cursor-pointer">
+                        Save Person
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 print:hidden">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand & Connection Badge -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    <i data-lucide="calendar-check-2" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-none">Attendance & Payroll</h1>
+                        <button type="button" id="connection-badge" title="Click to configure Nexi Server URL or retry" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer bg-slate-100 text-slate-600 border-slate-200">
+                            <span id="connection-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                            <span id="connection-text">Checking Nexi Server...</span>
+                            <i data-lucide="settings-2" class="w-3 h-3 opacity-70"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View Tabs (Attendance vs All-People Payroll) -->
+            <div class="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+                <button type="button" id="tab-attendance-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-600 shadow-2xs transition-all cursor-pointer">
+                    <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+                    <span>Attendance</span>
+                </button>
+                <button type="button" id="tab-payroll-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer">
+                    <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+                    <span>All-People Payroll</span>
+                </button>
+            </div>
+
+            <!-- Period & Currency Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="month-select" aria-label="Select Month" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="1">January</option>
+                    <option value="2">February</option>
+                    <option value="3">March</option>
+                    <option value="4">April</option>
+                    <option value="5">May</option>
+                    <option value="6">June</option>
+                    <option value="7">July</option>
+                    <option value="8">August</option>
+                    <option value="9">September</option>
+                    <option value="10">October</option>
+                    <option value="11">November</option>
+                    <option value="12">December</option>
+                </select>
+                <select id="year-select" aria-label="Select Year" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"></select>
+                <select id="currency-select" aria-label="Select Currency" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="₹">₹</option>
+                    <option value="$">$</option>
+                    <option value="€">€</option>
+                    <option value="£">£</option>
+                    <option value="AED">AED</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- Print-Only Header -->
+        <div class="hidden print:block border-b-2 border-slate-800 pb-4 mb-6">
+            <div class="flex justify-between items-end">
+                <div>
+                    <h1 id="print-title" class="text-2xl font-extrabold text-slate-900">Monthly Attendance & Payroll Report</h1>
+                    <p id="print-subtitle" class="text-sm text-slate-600 mt-1"></p>
+                </div>
+                <p id="print-timestamp" class="text-xs text-slate-500"></p>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- TAB 1: INDIVIDUAL ATTENDANCE WORKSPACE                    -->
+        <!-- ========================================================= -->
+        <div id="attendance-view" class="flex flex-col lg:flex-row gap-6 items-start">
+
+            <!-- People Sidebar (Desktop) / Horizontal Strip (Mobile) -->
+            <aside class="w-full lg:w-72 shrink-0 print:hidden">
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">People (<span id="people-count">0</span>)</h2>
+                            <p class="text-[11px] text-slate-500">Click to view attendance</p>
+                        </div>
+                        <button type="button" id="add-person-btn" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-colors cursor-pointer">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Add Person</span>
+                        </button>
+                    </div>
+
+                    <div id="people-list" class="p-2.5 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible no-scrollbar lg:max-h-[560px] lg:overflow-y-auto">
+                        <!-- Person cards rendered via JS -->
+                    </div>
+
+                    <div class="p-3.5 bg-slate-50 border-t border-slate-200/70 flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-500">Month Team Total</span>
+                        <span id="sidebar-team-total" class="text-sm font-extrabold text-indigo-700">₹0</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Selected Person Workspace -->
+            <div class="flex-1 min-w-0 w-full space-y-5">
+
+                <!-- Empty State -->
+                <div id="empty-state" class="hidden bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-4">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="users" class="w-7 h-7"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">No People Found</h3>
+                        <p class="text-sm text-slate-500 mt-1">Add a person to start tracking daily attendance and calculating monthly wages.</p>
+                    </div>
+                    <button type="button" id="empty-add-btn" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs cursor-pointer">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>Add First Person</span>
+                    </button>
+                </div>
+
+                <!-- Active Person Panel -->
+                <div id="active-person-panel" class="space-y-5">
+
+                    <!-- Person Header Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-center gap-3.5 min-w-0">
+                            <div id="active-avatar" class="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-extrabold text-base flex items-center justify-center shrink-0">
+                                RV
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h2 id="active-name" class="text-lg sm:text-xl font-extrabold text-slate-900 truncate">—</h2>
+                                    <span id="active-role" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">—</span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5">
+                                    Daily Wage: <strong id="active-wage" class="text-slate-800">₹0/day</strong>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 print:hidden">
+                            <button type="button" id="edit-person-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 rounded-xl transition-colors cursor-pointer">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                <span>Edit</span>
+                            </button>
+                            <button type="button" id="delete-person-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>Delete</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Live Summary Cards (6 Metrics) -->
+                    <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Days</p>
+                            <p id="stat-total-days" class="mt-1 text-2xl font-extrabold text-slate-900">31</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-emerald-200/80 shadow-2xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Present</p>
+                            <p id="stat-present" class="mt-1 text-2xl font-extrabold text-emerald-600">0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-amber-200/80 shadow-2xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Half-Days (0.5×)</p>
+                            <p id="stat-half" class="mt-1 text-2xl font-extrabold text-amber-600">0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-rose-200/80 shadow-2xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Absent</p>
+                            <p id="stat-absent" class="mt-1 text-2xl font-extrabold text-rose-600">0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-indigo-200/80 shadow-2xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Payable Days</p>
+                            <p id="stat-payable" class="mt-1 text-2xl font-extrabold text-indigo-600">0</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-2xl p-4 text-white shadow-sm col-span-2 sm:col-span-1">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-100">Final Pay</p>
+                            <p id="stat-final-pay" class="mt-1 text-2xl font-extrabold truncate">₹0</p>
+                            <p id="stat-formula" class="text-[10px] text-indigo-100/90 truncate mt-0.5">0 × ₹0</p>
+                        </div>
+                    </section>
+
+                    <!-- Interactive Monthly Calendar Card -->
+                    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                        <div class="p-4 sm:p-5 bg-slate-50/70 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h3 id="calendar-title" class="text-base font-bold text-slate-900">Monthly Calendar</h3>
+                                <p class="text-xs text-slate-500 mt-0.5 print:hidden">
+                                    Click any date to cycle:
+                                    <span class="font-semibold text-emerald-600">Present (P)</span> →
+                                    <span class="font-semibold text-amber-600">Half-Day (H)</span> →
+                                    <span class="font-semibold text-rose-600">Absent (A)</span> →
+                                    <span class="font-semibold text-slate-500">Off (-)</span>
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 print:hidden">
+                                <button type="button" id="bulk-mark-present-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                                    <span>Mark Unmarked Present</span>
+                                </button>
+                                <button type="button" id="bulk-sundays-off-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="coffee" class="w-3.5 h-3.5"></i>
+                                    <span>Sundays Off</span>
+                                </button>
+                                <button type="button" id="bulk-clear-month-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                    <span>Clear Month</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Weekday Header -->
+                        <div class="hidden sm:grid grid-cols-7 bg-slate-50 border-b border-slate-200/70 text-center py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <div>Mon</div>
+                            <div>Tue</div>
+                            <div>Wed</div>
+                            <div>Thu</div>
+                            <div>Fri</div>
+                            <div>Sat</div>
+                            <div class="text-rose-500">Sun</div>
+                        </div>
+
+                        <!-- Calendar Grid -->
+                        <div id="calendar-grid" class="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-7 gap-2.5">
+                            <!-- Date cells injected via JS -->
+                        </div>
+                    </section>
+
+                    <!-- Quick Entry Calculator Panel -->
+                    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5 print:hidden">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                    <i data-lucide="calculator" class="w-4 h-4 text-indigo-600"></i>
+                                    <span>Quick Entry Calculator</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Type Present Days & Half-Days to preview pay or apply directly to the calendar.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <div class="flex items-center gap-2">
+                                    <label for="quick-present" class="text-xs font-semibold text-emerald-700">Present:</label>
+                                    <input type="number" id="quick-present" min="0" max="31" value="0" class="w-20 bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <label for="quick-half" class="text-xs font-semibold text-amber-700">Half-Days:</label>
+                                    <input type="number" id="quick-half" min="0" max="31" value="0" class="w-20 bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                                <div class="px-3 py-1.5 bg-indigo-50 border border-indigo-100 rounded-xl text-xs font-bold text-indigo-700">
+                                    Preview: <span id="quick-preview-pay">₹0</span>
+                                </div>
+                                <button type="button" id="apply-quick-btn" class="px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-colors cursor-pointer">
+                                    Apply to Calendar
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- TAB 2: ALL-PEOPLE PAYROLL SUMMARY TABLE                   -->
+        <!-- ========================================================= -->
+        <section id="payroll-view" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                <div class="p-5 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 id="payroll-heading" class="text-lg font-bold text-slate-900">All-People Payroll Summary</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Live monthly attendance and payout report for all people.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 print:hidden">
+                        <button type="button" id="export-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>Download CSV</span>
+                        </button>
+                        <button type="button" id="copy-report-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors cursor-pointer">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Copy Report</span>
+                        </button>
+                        <button type="button" id="print-report-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-colors cursor-pointer">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                            <span>Print / Save PDF</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-5">Name & Role</th>
+                                <th class="py-3.5 px-4 text-right">Daily Wage</th>
+                                <th class="py-3.5 px-3 text-center text-emerald-700">Present</th>
+                                <th class="py-3.5 px-3 text-center text-amber-700">Half-Days</th>
+                                <th class="py-3.5 px-3 text-center text-rose-700">Absent</th>
+                                <th class="py-3.5 px-3 text-center text-indigo-700">Payable Days</th>
+                                <th class="py-3.5 px-5 text-right text-indigo-700">Total Pay</th>
+                                <th class="py-3.5 px-4 text-right print:hidden">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="payroll-tbody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                        <tfoot id="payroll-tfoot" class="bg-indigo-50/70 border-t-2 border-indigo-200 font-bold text-slate-900">
+                            <!-- Grand total row injected via JS -->
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 text-center text-xs text-slate-400 print:hidden">
+        Attendance & Payroll UI • Powered by <span class="text-slate-500 font-semibold">Nexi Server</span>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.lucide) lucide.createIcons();
+
+            const MONTH_NAMES = [
+                'January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'
+            ];
+            const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const DEMO_STORAGE_KEY = 'springboot_attendance_demo_v1';
+            const API_BASE_KEY = 'springboot_attendance_api_base';
+
+            const today = new Date();
+
+            // Application State
+            const appState = {
+                apiBase: localStorage.getItem(API_BASE_KEY) || '',
+                isConnected: false,
+                activeTab: 'attendance', // 'attendance' | 'payroll'
+                year: today.getFullYear(),
+                month: today.getMonth() + 1, // 1-12 for Spring Boot YearMonth
+                currency: '₹',
+                people: [],
+                activePersonId: null,
+                // Map of date string "YYYY-MM-DD" -> "PRESENT" | "HALF_DAY" | "ABSENT" | "OFF"
+                activeRecords: {},
+                // Array of MonthlyPayrollDTO from API or demo calculator
+                allPayroll: [],
+                // Demo mode store
+                demoData: null
+            };
+
+            // DOM Elements
+            const els = {
+                connectionBadge: document.getElementById('connection-badge'),
+                connectionDot: document.getElementById('connection-dot'),
+                connectionText: document.getElementById('connection-text'),
+                tabAttendanceBtn: document.getElementById('tab-attendance-btn'),
+                tabPayrollBtn: document.getElementById('tab-payroll-btn'),
+                monthSelect: document.getElementById('month-select'),
+                yearSelect: document.getElementById('year-select'),
+                currencySelect: document.getElementById('currency-select'),
+
+                attendanceView: document.getElementById('attendance-view'),
+                payrollView: document.getElementById('payroll-view'),
+
+                peopleCount: document.getElementById('people-count'),
+                peopleList: document.getElementById('people-list'),
+                sidebarTeamTotal: document.getElementById('sidebar-team-total'),
+                addPersonBtn: document.getElementById('add-person-btn'),
+                emptyAddBtn: document.getElementById('empty-add-btn'),
+                emptyState: document.getElementById('empty-state'),
+                activePersonPanel: document.getElementById('active-person-panel'),
+
+                activeAvatar: document.getElementById('active-avatar'),
+                activeName: document.getElementById('active-name'),
+                activeRole: document.getElementById('active-role'),
+                activeWage: document.getElementById('active-wage'),
+                editPersonBtn: document.getElementById('edit-person-btn'),
+                deletePersonBtn: document.getElementById('delete-person-btn'),
+
+                statTotalDays: document.getElementById('stat-total-days'),
+                statPresent: document.getElementById('stat-present'),
+                statHalf: document.getElementById('stat-half'),
+                statAbsent: document.getElementById('stat-absent'),
+                statPayable: document.getElementById('stat-payable'),
+                statFinalPay: document.getElementById('stat-final-pay'),
+                statFormula: document.getElementById('stat-formula'),
+
+                calendarTitle: document.getElementById('calendar-title'),
+                calendarGrid: document.getElementById('calendar-grid'),
+                bulkMarkPresentBtn: document.getElementById('bulk-mark-present-btn'),
+                bulkSundaysOffBtn: document.getElementById('bulk-sundays-off-btn'),
+                bulkClearMonthBtn: document.getElementById('bulk-clear-month-btn'),
+
+                quickPresent: document.getElementById('quick-present'),
+                quickHalf: document.getElementById('quick-half'),
+                quickPreviewPay: document.getElementById('quick-preview-pay'),
+                applyQuickBtn: document.getElementById('apply-quick-btn'),
+
+                payrollHeading: document.getElementById('payroll-heading'),
+                payrollTbody: document.getElementById('payroll-tbody'),
+                payrollTfoot: document.getElementById('payroll-tfoot'),
+                exportCsvBtn: document.getElementById('export-csv-btn'),
+                copyReportBtn: document.getElementById('copy-report-btn'),
+                printReportBtn: document.getElementById('print-report-btn'),
+
+                printTitle: document.getElementById('print-title'),
+                printSubtitle: document.getElementById('print-subtitle'),
+                printTimestamp: document.getElementById('print-timestamp'),
+
+                // Modals
+                apiModal: document.getElementById('api-modal'),
+                apiModalClose: document.getElementById('api-modal-close'),
+                apiModalCancel: document.getElementById('api-modal-cancel'),
+                apiResetBtn: document.getElementById('api-reset-btn'),
+                apiForm: document.getElementById('api-form'),
+                apiBaseInput: document.getElementById('api-base-input'),
+
+                personModal: document.getElementById('person-modal'),
+                personModalTitle: document.getElementById('person-modal-title'),
+                personModalClose: document.getElementById('person-modal-close'),
+                personModalCancel: document.getElementById('person-modal-cancel'),
+                personForm: document.getElementById('person-form'),
+                personIdInput: document.getElementById('person-id-input'),
+                personNameInput: document.getElementById('person-name-input'),
+                personRoleInput: document.getElementById('person-role-input'),
+                personWageInput: document.getElementById('person-wage-input'),
+
+                confirmModal: document.getElementById('confirm-modal'),
+                confirmModalTitle: document.getElementById('confirm-modal-title'),
+                confirmModalMessage: document.getElementById('confirm-modal-message'),
+                confirmCancelBtn: document.getElementById('confirm-cancel-btn'),
+                confirmOkBtn: document.getElementById('confirm-ok-btn'),
+                toastContainer: document.getElementById('toast-container')
+            };
+
+            // =========================================================
+            // UTILITIES
+            // =========================================================
+            function daysInMonth(year, month) {
+                return new Date(year, month, 0).getDate();
+            }
+
+            function pad2(n) {
+                return String(n).padStart(2, '0');
+            }
+
+            function formatDateISO(year, month, day) {
+                return `${year}-${pad2(month)}-${pad2(day)}`;
+            }
+
+            function formatMoney(val) {
+                const num = Number(val) || 0;
+                return `${appState.currency}${num.toLocaleString('en-IN', {
+                    minimumFractionDigits: num % 1 !== 0 ? 2 : 0,
+                    maximumFractionDigits: 2
+                })}`;
+            }
+
+            function getInitials(name) {
+                const parts = (name || 'U').trim().split(/\s+/);
+                return parts.length >= 2
+                    ? (parts[0][0] + parts[1][0]).toUpperCase()
+                    : parts[0].substring(0, 2).toUpperCase();
+            }
+
+            function showToast(message, type = 'success') {
+                const toast = document.createElement('div');
+                const bg = type === 'error' ? 'bg-rose-600 text-white' : (type === 'info' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white');
+                const icon = type === 'error' ? 'alert-circle' : 'check-circle-2';
+                toast.className = `${bg} px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-300 translate-y-2 opacity-0`;
+                toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+                els.toastContainer.appendChild(toast);
+                if (window.lucide) lucide.createIcons({ root: toast });
+                requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+                setTimeout(() => {
+                    toast.classList.add('translate-y-2', 'opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 2600);
+            }
+
+            // Custom Confirm Modal
+            let confirmCallback = null;
+            function openConfirm(title, message, onConfirm) {
+                els.confirmModalTitle.textContent = title;
+                els.confirmModalMessage.textContent = message;
+                confirmCallback = onConfirm;
+                els.confirmModal.classList.remove('hidden');
+                els.confirmModal.classList.add('flex');
+            }
+            function closeConfirm() {
+                els.confirmModal.classList.add('hidden');
+                els.confirmModal.classList.remove('flex');
+                confirmCallback = null;
+            }
+            els.confirmCancelBtn.addEventListener('click', closeConfirm);
+            els.confirmOkBtn.addEventListener('click', () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirm();
+            });
+
+            // =========================================================
+            // DEMO MODE STORAGE (Fallback when Spring Boot is offline)
+            // =========================================================
+            function initDemoData() {
+                try {
+                    const saved = localStorage.getItem(DEMO_STORAGE_KEY);
+                    if (saved) {
+                        appState.demoData = JSON.parse(saved);
+                        return;
+                    }
+                } catch (e) {}
+
+                const y = appState.year;
+                const m = appState.month;
+                const rec1 = {};
+                const rec2 = {};
+                const sampleDays = Math.min(10, daysInMonth(y, m));
+                for (let d = 1; d <= sampleDays; d++) {
+                    const dow = new Date(y, m - 1, d).getDay();
+                    if (dow !== 0) {
+                        rec1[formatDateISO(y, m, d)] = d === 5 ? 'HALF_DAY' : 'PRESENT';
+                        rec2[formatDateISO(y, m, d)] = d === 4 ? 'ABSENT' : 'PRESENT';
+                    }
+                }
+
+                appState.demoData = {
+                    nextId: 3,
+                    people: [
+                        { id: 1, name: 'Rohan Verma', role: 'Site Engineer', dailyWage: 800 },
+                        { id: 2, name: 'Priya Nair', role: 'Store Manager', dailyWage: 650 }
+                    ],
+                    // records[personId] = { "YYYY-MM-DD": "PRESENT" | "HALF_DAY" | "ABSENT" | "OFF" }
+                    records: {
+                        1: rec1,
+                        2: rec2
+                    }
+                };
+                saveDemoData();
+            }
+
+            function saveDemoData() {
+                try {
+                    localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(appState.demoData));
+                } catch (e) {}
+            }
+
+            function computeDemoPayrollForPerson(person, year, month) {
+                const totalDays = daysInMonth(year, month);
+                const pRecs = (appState.demoData.records && appState.demoData.records[person.id]) || {};
+                let present = 0, half = 0, absent = 0;
+
+                for (let d = 1; d <= totalDays; d++) {
+                    const st = pRecs[formatDateISO(year, month, d)];
+                    if (st === 'PRESENT') present++;
+                    else if (st === 'HALF_DAY') half++;
+                    else if (st === 'ABSENT') absent++;
+                }
+
+                const payableDays = present + (half * 0.5);
+                const totalMoney = payableDays * (Number(person.dailyWage) || 0);
+
+                return {
+                    personId: person.id,
+                    name: person.name,
+                    role: person.role || '',
+                    dailyWage: Number(person.dailyWage) || 0,
+                    totalDaysInMonth: totalDays,
+                    presentDays: present,
+                    halfDays: half,
+                    absentDays: absent,
+                    payableDays,
+                    totalMoney
+                };
+            }
+
+            // =========================================================
+            // API LAYER (Spring Boot REST + Demo Fallback)
+            // =========================================================
+            function getApiUrl(path) {
+                const base = (appState.apiBase || '').replace(/\/+$/, '');
+                return `${base}${path}`;
+            }
+
+            function updateConnectionBadge() {
+                if (appState.isConnected) {
+                    els.connectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+                    els.connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    els.connectionText.textContent = 'Nexi Server';
+                } else {
+                    els.connectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100';
+                    els.connectionDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                    els.connectionText.textContent = 'Nexi Server (Local)';
+                }
+            }
+
+            async function checkConnectionAndLoad() {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 2500);
+                    const res = await fetch(getApiUrl('/api/people'), { signal: controller.signal });
+                    clearTimeout(timer);
+
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+                    if (!Array.isArray(data)) throw new Error('Invalid JSON');
+
+                    appState.isConnected = true;
+                    appState.people = data;
+                } catch (err) {
+                    appState.isConnected = false;
+                    initDemoData();
+                    appState.people = appState.demoData.people;
+                }
+
+                updateConnectionBadge();
+
+                if (appState.people.length > 0 && !appState.people.some(p => p.id === appState.activePersonId)) {
+                    appState.activePersonId = appState.people[0].id;
+                } else if (appState.people.length === 0) {
+                    appState.activePersonId = null;
+                }
+
+                await refreshMonthData();
+            }
+
+            async function refreshMonthData() {
+                if (appState.isConnected) {
+                    try {
+                        // Fetch all-people payroll for sidebar & payroll tab
+                        const allRes = await fetch(getApiUrl(`/api/attendance/payroll/all?year=${appState.year}&month=${appState.month}`));
+                        if (allRes.ok) {
+                            appState.allPayroll = await allRes.json();
+                        }
+
+                        // Fetch active person's daily records
+                        appState.activeRecords = {};
+                        if (appState.activePersonId) {
+                            const recRes = await fetch(getApiUrl(`/api/attendance/records/${appState.activePersonId}?year=${appState.year}&month=${appState.month}`));
+                            if (recRes.ok) {
+                                const list = await recRes.json();
+                                list.forEach(item => {
+                                    if (item.date && item.status) {
+                                        appState.activeRecords[item.date] = item.status;
+                                    }
+                                });
+                            }
+                        }
+                    } catch (err) {
+                        showToast('Lost connection to Nexi Server', 'error');
+                    }
+                } else {
+                    appState.people = appState.demoData.people;
+                    appState.allPayroll = appState.people.map(p => computeDemoPayrollForPerson(p, appState.year, appState.month));
+                    appState.activeRecords = {};
+                    if (appState.activePersonId && appState.demoData.records[appState.activePersonId]) {
+                        const prefix = `${appState.year}-${pad2(appState.month)}-`;
+                        const raw = appState.demoData.records[appState.activePersonId];
+                        Object.keys(raw).forEach(dateStr => {
+                            if (dateStr.startsWith(prefix)) {
+                                appState.activeRecords[dateStr] = raw[dateStr];
+                            }
+                        });
+                    }
+                }
+                renderAll();
+            }
+
+            async function apiSavePerson(id, payload) {
+                if (appState.isConnected) {
+                    const url = id ? getApiUrl(`/api/people/${id}`) : getApiUrl('/api/people');
+                    const method = id ? 'PUT' : 'POST';
+                    const res = await fetch(url, {
+                        method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) throw new Error('Failed to save person');
+                    const saved = await res.json();
+                    const listRes = await fetch(getApiUrl('/api/people'));
+                    appState.people = await listRes.json();
+                    appState.activePersonId = saved.id;
+                } else {
+                    if (id) {
+                        const p = appState.demoData.people.find(x => x.id === Number(id));
+                        if (p) {
+                            p.name = payload.name;
+                            p.role = payload.role;
+                            p.dailyWage = payload.dailyWage;
+                        }
+                    } else {
+                        const newId = appState.demoData.nextId++;
+                        appState.demoData.people.push({ id: newId, ...payload });
+                        appState.demoData.records[newId] = {};
+                        appState.activePersonId = newId;
+                    }
+                    saveDemoData();
+                }
+                await refreshMonthData();
+            }
+
+            async function apiDeletePerson(id) {
+                if (appState.isConnected) {
+                    const res = await fetch(getApiUrl(`/api/people/${id}`), { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Failed to delete person');
+                    const listRes = await fetch(getApiUrl('/api/people'));
+                    appState.people = await listRes.json();
+                } else {
+                    appState.demoData.people = appState.demoData.people.filter(p => p.id !== Number(id));
+                    delete appState.demoData.records[id];
+                    saveDemoData();
+                    appState.people = appState.demoData.people;
+                }
+                appState.activePersonId = appState.people.length ? appState.people[0].id : null;
+                await refreshMonthData();
+            }
+
+            async function apiMarkDay(personId, dateStr, status) {
+                if (appState.isConnected) {
+                    const url = getApiUrl(`/api/attendance/mark?personId=${personId}&date=${dateStr}&status=${status}`);
+                    const res = await fetch(url, { method: 'POST' });
+                    if (!res.ok) throw new Error('Failed to mark attendance');
+                } else {
+                    if (!appState.demoData.records[personId]) appState.demoData.records[personId] = {};
+                    if (status === 'OFF') delete appState.demoData.records[personId][dateStr];
+                    else appState.demoData.records[personId][dateStr] = status;
+                    saveDemoData();
+                }
+            }
+
+            // =========================================================
+            // RENDERING
+            // =========================================================
+            function renderAll() {
+                document.querySelectorAll('.currency-symbol').forEach(el => el.textContent = appState.currency);
+                els.monthSelect.value = appState.month;
+                els.yearSelect.value = appState.year;
+                els.currencySelect.value = appState.currency;
+
+                const monthName = MONTH_NAMES[appState.month - 1];
+                els.printTimestamp.textContent = `Printed ${new Date().toLocaleDateString()}`;
+
+                // Tab Switching
+                if (appState.activeTab === 'payroll') {
+                    els.attendanceView.classList.add('hidden');
+                    els.payrollView.classList.remove('hidden');
+                    els.tabPayrollBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-600 shadow-2xs transition-all cursor-pointer';
+                    els.tabAttendanceBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+                    els.printTitle.textContent = 'All-People Monthly Payroll Report';
+                    els.printSubtitle.textContent = `${monthName} ${appState.year}`;
+                } else {
+                    els.attendanceView.classList.remove('hidden');
+                    els.payrollView.classList.add('hidden');
+                    els.tabAttendanceBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-600 shadow-2xs transition-all cursor-pointer';
+                    els.tabPayrollBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+                    const active = appState.people.find(p => p.id === appState.activePersonId);
+                    els.printTitle.textContent = 'Monthly Attendance & Wage Statement';
+                    els.printSubtitle.textContent = `${monthName} ${appState.year}${active ? ' • ' + active.name : ''}`;
+                }
+
+                renderPeopleSidebar();
+                renderActivePerson();
+                renderPayrollTable();
+            }
+
+            function renderPeopleSidebar() {
+                els.peopleCount.textContent = appState.people.length;
+                els.peopleList.innerHTML = '';
+
+                let teamTotal = 0;
+                if (appState.people.length === 0) {
+                    els.peopleList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4 w-full">No people yet.</p>`;
+                    els.sidebarTeamTotal.textContent = formatMoney(0);
+                    return;
+                }
+
+                appState.people.forEach(person => {
+                    const payroll = appState.allPayroll.find(x => x.personId === person.id) || { payableDays: 0, totalMoney: 0 };
+                    teamTotal += Number(payroll.totalMoney) || 0;
+                    const isActive = person.id === appState.activePersonId;
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `shrink-0 w-56 lg:w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                        isActive
+                            ? 'bg-indigo-50/90 border-indigo-400 ring-1 ring-indigo-400/30 shadow-2xs'
+                            : 'bg-white border-slate-200/80 hover:border-indigo-200 hover:bg-slate-50'
+                    }`;
+                    btn.innerHTML = `
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 ${isActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}">
+                                ${getInitials(person.name)}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs sm:text-sm font-bold text-slate-900 truncate">${person.name}</p>
+                                <p class="text-[11px] text-slate-500 truncate">${person.role || 'Staff'} • ${formatMoney(person.dailyWage)}/d</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-xs sm:text-sm font-extrabold ${isActive ? 'text-indigo-700' : 'text-slate-800'}">${formatMoney(payroll.totalMoney)}</p>
+                            <p class="text-[10px] text-slate-400">${Number(payroll.payableDays || 0)}d</p>
+                        </div>
+                    `;
+                    btn.addEventListener('click', async () => {
+                        appState.activePersonId = person.id;
+                        await refreshMonthData();
+                    });
+                    els.peopleList.appendChild(btn);
+                });
+
+                els.sidebarTeamTotal.textContent = formatMoney(teamTotal);
+            }
+
+            function renderActivePerson() {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) {
+                    els.emptyState.classList.remove('hidden');
+                    els.activePersonPanel.classList.add('hidden');
+                    return;
+                }
+
+                els.emptyState.classList.add('hidden');
+                els.activePersonPanel.classList.remove('hidden');
+
+                const totalDays = daysInMonth(appState.year, appState.month);
+                const payroll = appState.allPayroll.find(x => x.personId === person.id) || {
+                    totalDaysInMonth: totalDays,
+                    presentDays: 0,
+                    halfDays: 0,
+                    absentDays: 0,
+                    payableDays: 0,
+                    totalMoney: 0
+                };
+
+                els.activeAvatar.textContent = getInitials(person.name);
+                els.activeName.textContent = person.name;
+                els.activeRole.textContent = person.role || 'Staff';
+                els.activeWage.textContent = `${formatMoney(person.dailyWage)}/day`;
+
+                els.statTotalDays.textContent = payroll.totalDaysInMonth || totalDays;
+                els.statPresent.textContent = payroll.presentDays;
+                els.statHalf.textContent = payroll.halfDays;
+                els.statAbsent.textContent = payroll.absentDays;
+                els.statPayable.textContent = Number(payroll.payableDays);
+                els.statFinalPay.textContent = formatMoney(payroll.totalMoney);
+                els.statFormula.textContent = `${Number(payroll.payableDays)} × ${formatMoney(person.dailyWage)}`;
+
+                // Sync Quick Calculator inputs
+                els.quickPresent.max = totalDays;
+                els.quickHalf.max = totalDays;
+                if (document.activeElement !== els.quickPresent) els.quickPresent.value = payroll.presentDays;
+                if (document.activeElement !== els.quickHalf) els.quickHalf.value = payroll.halfDays;
+                updateQuickPreview();
+
+                renderCalendar(person, totalDays);
+            }
+
+            function renderCalendar(person, totalDays) {
+                const monthName = MONTH_NAMES[appState.month - 1];
+                els.calendarTitle.textContent = `${monthName} ${appState.year} — ${person.name}`;
+                els.calendarGrid.innerHTML = '';
+
+                const firstDow = new Date(appState.year, appState.month - 1, 1).getDay();
+                const blanks = (firstDow + 6) % 7; // Monday-first grid
+
+                for (let b = 0; b < blanks; b++) {
+                    const div = document.createElement('div');
+                    div.className = 'hidden sm:block rounded-xl bg-slate-50/40 border border-dashed border-slate-200/60 min-h-[76px]';
+                    els.calendarGrid.appendChild(div);
+                }
+
+                for (let d = 1; d <= totalDays; d++) {
+                    const dateStr = formatDateISO(appState.year, appState.month, d);
+                    const dow = new Date(appState.year, appState.month - 1, d).getDay();
+                    const isSunday = dow === 0;
+                    const status = appState.activeRecords[dateStr] || 'OFF';
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+
+                    let cls = 'group flex flex-col justify-between p-2.5 rounded-xl border text-left transition-all select-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[76px] ';
+                    let badge = '';
+                    let wageText = '';
+
+                    if (status === 'PRESENT') {
+                        cls += 'bg-emerald-50/90 border-emerald-300 hover:border-emerald-400';
+                        badge = `<span class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-emerald-600 text-white">P</span>`;
+                        wageText = `<span class="text-[10px] font-semibold text-emerald-700">+${formatMoney(person.dailyWage)}</span>`;
+                    } else if (status === 'HALF_DAY') {
+                        cls += 'bg-amber-50/90 border-amber-300 hover:border-amber-400';
+                        badge = `<span class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-amber-500 text-white">H</span>`;
+                        wageText = `<span class="text-[10px] font-semibold text-amber-700">+${formatMoney(person.dailyWage * 0.5)}</span>`;
+                    } else if (status === 'ABSENT') {
+                        cls += 'bg-rose-50/90 border-rose-300 hover:border-rose-400';
+                        badge = `<span class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-rose-600 text-white">A</span>`;
+                        wageText = `<span class="text-[10px] font-semibold text-rose-600">${appState.currency}0</span>`;
+                    } else {
+                        cls += 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50';
+                        badge = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-500 group-hover:bg-indigo-50 group-hover:text-indigo-600">-</span>`;
+                        wageText = `<span class="text-[10px] text-slate-400">Off</span>`;
+                    }
+
+                    btn.className = cls;
+                    btn.innerHTML = `
+                        <div class="flex items-center justify-between w-full">
+                            <span class="text-sm font-extrabold text-slate-900">${d}</span>
+                            <span class="text-[10px] font-bold uppercase ${isSunday ? 'text-rose-500' : 'text-slate-400'}">${WEEKDAYS[dow]}</span>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between gap-1 w-full">
+                            ${badge}
+                            ${wageText}
+                        </div>
+                    `;
+
+                    btn.addEventListener('click', async () => {
+                        const nextMap = { OFF: 'PRESENT', PRESENT: 'HALF_DAY', HALF_DAY: 'ABSENT', ABSENT: 'OFF' };
+                        const nextStatus = nextMap[status] || 'PRESENT';
+                        try {
+                            await apiMarkDay(person.id, dateStr, nextStatus);
+                            await refreshMonthData();
+                        } catch (err) {
+                            showToast('Failed to update attendance', 'error');
+                        }
+                    });
+
+                    els.calendarGrid.appendChild(btn);
+                }
+            }
+
+            function renderPayrollTable() {
+                const monthName = MONTH_NAMES[appState.month - 1];
+                els.payrollHeading.textContent = `All-People Payroll — ${monthName} ${appState.year}`;
+                els.payrollTbody.innerHTML = '';
+
+                if (appState.allPayroll.length === 0) {
+                    els.payrollTbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400">No people added yet.</td></tr>`;
+                    els.payrollTfoot.innerHTML = '';
+                    return;
+                }
+
+                let totP = 0, totH = 0, totA = 0, totPayable = 0, grandTotal = 0;
+
+                appState.allPayroll.forEach(row => {
+                    totP += Number(row.presentDays) || 0;
+                    totH += Number(row.halfDays) || 0;
+                    totA += Number(row.absentDays) || 0;
+                    totPayable += Number(row.payableDays) || 0;
+                    grandTotal += Number(row.totalMoney) || 0;
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80 transition-colors';
+                    tr.innerHTML = `
+                        <td class="py-3.5 px-5">
+                            <p class="font-bold text-slate-900">${row.name}</p>
+                            <p class="text-xs text-slate-500">${row.role || '—'}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-700">${formatMoney(row.dailyWage)}</td>
+                        <td class="py-3.5 px-3 text-center font-bold text-emerald-600">${row.presentDays}</td>
+                        <td class="py-3.5 px-3 text-center font-bold text-amber-600">${row.halfDays}</td>
+                        <td class="py-3.5 px-3 text-center font-bold text-rose-600">${row.absentDays}</td>
+                        <td class="py-3.5 px-3 text-center font-bold text-indigo-600">${Number(row.payableDays)}</td>
+                        <td class="py-3.5 px-5 text-right font-extrabold text-indigo-700">${formatMoney(row.totalMoney)}</td>
+                        <td class="py-3.5 px-4 text-right print:hidden">
+                            <button type="button" class="open-btn px-2.5 py-1 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer">
+                                Calendar
+                            </button>
+                        </td>
+                    `;
+                    tr.querySelector('.open-btn').addEventListener('click', async () => {
+                        appState.activePersonId = row.personId;
+                        appState.activeTab = 'attendance';
+                        await refreshMonthData();
+                    });
+                    els.payrollTbody.appendChild(tr);
+                });
+
+                els.payrollTfoot.innerHTML = `
+                    <tr>
+                        <td class="py-4 px-5 text-sm font-extrabold text-slate-900">Grand Total Payroll (${appState.allPayroll.length} People)</td>
+                        <td class="py-4 px-4 text-right text-xs text-slate-400">—</td>
+                        <td class="py-4 px-3 text-center text-emerald-700">${totP}</td>
+                        <td class="py-4 px-3 text-center text-amber-700">${totH}</td>
+                        <td class="py-4 px-3 text-center text-rose-700">${totA}</td>
+                        <td class="py-4 px-3 text-center text-indigo-700">${Number(totPayable.toFixed(1))}</td>
+                        <td class="py-4 px-5 text-right text-lg font-extrabold text-indigo-700">${formatMoney(grandTotal)}</td>
+                        <td class="py-4 px-4 print:hidden"></td>
+                    </tr>
+                `;
+            }
+
+            // =========================================================
+            // QUICK ENTRY CALCULATOR
+            // =========================================================
+            function updateQuickPreview() {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                const p = Math.max(0, parseInt(els.quickPresent.value, 10) || 0);
+                const h = Math.max(0, parseInt(els.quickHalf.value, 10) || 0);
+                const pay = (p + h * 0.5) * (Number(person.dailyWage) || 0);
+                els.quickPreviewPay.textContent = formatMoney(pay);
+            }
+
+            els.quickPresent.addEventListener('input', updateQuickPreview);
+            els.quickHalf.addEventListener('input', updateQuickPreview);
+
+            els.applyQuickBtn.addEventListener('click', async () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                const totalDays = daysInMonth(appState.year, appState.month);
+                let pLeft = Math.max(0, parseInt(els.quickPresent.value, 10) || 0);
+                let hLeft = Math.max(0, parseInt(els.quickHalf.value, 10) || 0);
+
+                if (pLeft + hLeft > totalDays) {
+                    showToast(`Total days cannot exceed ${totalDays}`, 'error');
+                    return;
+                }
+
+                const tasks = [];
+                for (let d = 1; d <= totalDays; d++) {
+                    const dateStr = formatDateISO(appState.year, appState.month, d);
+                    let status = 'ABSENT';
+                    if (pLeft > 0) { status = 'PRESENT'; pLeft--; }
+                    else if (hLeft > 0) { status = 'HALF_DAY'; hLeft--; }
+                    tasks.push(apiMarkDay(person.id, dateStr, status));
+                }
+
+                try {
+                    await Promise.all(tasks);
+                    await refreshMonthData();
+                    showToast('Applied quick entry to calendar');
+                } catch (err) {
+                    showToast('Failed to apply quick entry', 'error');
+                }
+            });
+
+            // =========================================================
+            // BULK CALENDAR ACTIONS
+            // =========================================================
+            els.bulkMarkPresentBtn.addEventListener('click', async () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                const totalDays = daysInMonth(appState.year, appState.month);
+                const tasks = [];
+                for (let d = 1; d <= totalDays; d++) {
+                    const dateStr = formatDateISO(appState.year, appState.month, d);
+                    if (!appState.activeRecords[dateStr] || appState.activeRecords[dateStr] === 'OFF') {
+                        tasks.push(apiMarkDay(person.id, dateStr, 'PRESENT'));
+                    }
+                }
+                if (!tasks.length) return showToast('All days are already marked', 'info');
+                try {
+                    await Promise.all(tasks);
+                    await refreshMonthData();
+                    showToast(`Marked ${tasks.length} days Present`);
+                } catch (err) {
+                    showToast('Bulk update failed', 'error');
+                }
+            });
+
+            els.bulkSundaysOffBtn.addEventListener('click', async () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                const totalDays = daysInMonth(appState.year, appState.month);
+                const tasks = [];
+                for (let d = 1; d <= totalDays; d++) {
+                    if (new Date(appState.year, appState.month - 1, d).getDay() === 0) {
+                        tasks.push(apiMarkDay(person.id, formatDateISO(appState.year, appState.month, d), 'OFF'));
+                    }
+                }
+                try {
+                    await Promise.all(tasks);
+                    await refreshMonthData();
+                    showToast(`Marked ${tasks.length} Sundays Off`);
+                } catch (err) {
+                    showToast('Failed to mark Sundays Off', 'error');
+                }
+            });
+
+            els.bulkClearMonthBtn.addEventListener('click', () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                openConfirm(
+                    `Clear ${MONTH_NAMES[appState.month - 1]} ${appState.year}?`,
+                    `Reset all attendance records for ${person.name} in this month to Off?`,
+                    async () => {
+                        const totalDays = daysInMonth(appState.year, appState.month);
+                        const tasks = [];
+                        for (let d = 1; d <= totalDays; d++) {
+                            const dateStr = formatDateISO(appState.year, appState.month, d);
+                            if (appState.activeRecords[dateStr] && appState.activeRecords[dateStr] !== 'OFF') {
+                                tasks.push(apiMarkDay(person.id, dateStr, 'OFF'));
+                            }
+                        }
+                        try {
+                            await Promise.all(tasks);
+                            await refreshMonthData();
+                            showToast('Month cleared');
+                        } catch (err) {
+                            showToast('Failed to clear month', 'error');
+                        }
+                    }
+                );
+            });
+
+            // =========================================================
+            // MODALS & CONTROLS EVENTS
+            // =========================================================
+            // API Settings Modal
+            els.connectionBadge.addEventListener('click', () => {
+                els.apiBaseInput.value = appState.apiBase;
+                els.apiModal.classList.remove('hidden');
+                els.apiModal.classList.add('flex');
+            });
+            const closeApiModal = () => {
+                els.apiModal.classList.add('hidden');
+                els.apiModal.classList.remove('flex');
+            };
+            els.apiModalClose.addEventListener('click', closeApiModal);
+            els.apiModalCancel.addEventListener('click', closeApiModal);
+            els.apiResetBtn.addEventListener('click', () => { els.apiBaseInput.value = ''; });
+            els.apiForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                appState.apiBase = els.apiBaseInput.value.trim();
+                localStorage.setItem(API_BASE_KEY, appState.apiBase);
+                closeApiModal();
+                await checkConnectionAndLoad();
+                showToast(appState.isConnected ? 'Connected to Nexi Server!' : 'Nexi Server unreachable — using Nexi Server (Local)', appState.isConnected ? 'success' : 'info');
+            });
+
+            // Add / Edit Person Modal
+            function openPersonModal(person = null) {
+                if (person) {
+                    els.personModalTitle.textContent = 'Edit Person';
+                    els.personIdInput.value = person.id;
+                    els.personNameInput.value = person.name;
+                    els.personRoleInput.value = person.role || '';
+                    els.personWageInput.value = person.dailyWage;
+                } else {
+                    els.personModalTitle.textContent = 'Add Person';
+                    els.personIdInput.value = '';
+                    els.personNameInput.value = '';
+                    els.personRoleInput.value = '';
+                    els.personWageInput.value = 600;
+                }
+                els.personModal.classList.remove('hidden');
+                els.personModal.classList.add('flex');
+                setTimeout(() => els.personNameInput.focus(), 50);
+            }
+            const closePersonModal = () => {
+                els.personModal.classList.add('hidden');
+                els.personModal.classList.remove('flex');
+            };
+            els.addPersonBtn.addEventListener('click', () => openPersonModal(null));
+            els.emptyAddBtn.addEventListener('click', () => openPersonModal(null));
+            els.personModalClose.addEventListener('click', closePersonModal);
+            els.personModalCancel.addEventListener('click', closePersonModal);
+
+            els.editPersonBtn.addEventListener('click', () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (person) openPersonModal(person);
+            });
+
+            els.deletePersonBtn.addEventListener('click', () => {
+                const person = appState.people.find(p => p.id === appState.activePersonId);
+                if (!person) return;
+                openConfirm(
+                    `Delete ${person.name}?`,
+                    `This will permanently remove ${person.name} and their attendance records.`,
+                    async () => {
+                        try {
+                            await apiDeletePerson(person.id);
+                            showToast(`Deleted ${person.name}`);
+                        } catch (err) {
+                            showToast('Failed to delete person', 'error');
+                        }
+                    }
+                );
+            });
+
+            els.personForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const id = els.personIdInput.value;
+                const payload = {
+                    name: els.personNameInput.value.trim(),
+                    role: els.personRoleInput.value.trim(),
+                    dailyWage: Math.max(0, parseFloat(els.personWageInput.value) || 0)
+                };
+                if (!payload.name) return;
+                try {
+                    await apiSavePerson(id || null, payload);
+                    closePersonModal();
+                    showToast(id ? `Updated ${payload.name}` : `Added ${payload.name}`);
+                } catch (err) {
+                    showToast('Failed to save person', 'error');
+                }
+            });
+
+            // Tabs & Global Selectors
+            els.tabAttendanceBtn.addEventListener('click', () => {
+                appState.activeTab = 'attendance';
+                renderAll();
+            });
+            els.tabPayrollBtn.addEventListener('click', () => {
+                appState.activeTab = 'payroll';
+                renderAll();
+            });
+            els.monthSelect.addEventListener('change', async (e) => {
+                appState.month = parseInt(e.target.value, 10);
+                await refreshMonthData();
+            });
+            els.yearSelect.addEventListener('change', async (e) => {
+                appState.year = parseInt(e.target.value, 10);
+                await refreshMonthData();
+            });
+            els.currencySelect.addEventListener('change', (e) => {
+                appState.currency = e.target.value;
+                renderAll();
+            });
+
+            // Exports: CSV, Copy Report, Print
+            els.exportCsvBtn.addEventListener('click', () => {
+                if (appState.isConnected) {
+                    window.location.href = getApiUrl(`/api/attendance/payroll/export/csv?year=${appState.year}&month=${appState.month}`);
+                    return;
+                }
+                if (!appState.allPayroll.length) return showToast('No data to export', 'error');
+                const monthName = MONTH_NAMES[appState.month - 1];
+                const rows = ['Name,Role,Daily Wage,Present,Half-Days,Absent,Payable Days,Total Pay'];
+                let grand = 0;
+                appState.allPayroll.forEach(r => {
+                    grand += Number(r.totalMoney) || 0;
+                    rows.push(`"${r.name.replace(/"/g, '""')}","${(r.role || '').replace(/"/g, '""')}",${r.dailyWage},${r.presentDays},${r.halfDays},${r.absentDays},${r.payableDays},${Number(r.totalMoney).toFixed(2)}`);
+                });
+                rows.push(`"GRAND TOTAL","", "", "", "", "", "", ${grand.toFixed(2)}`);
+                const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `payroll-${appState.year}-${pad2(appState.month)}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast(`Downloaded payroll-${appState.year}-${pad2(appState.month)}.csv`);
+            });
+
+            els.copyReportBtn.addEventListener('click', () => {
+                const monthName = MONTH_NAMES[appState.month - 1];
+                let grand = 0;
+                const lines = [`ALL-PEOPLE PAYROLL — ${monthName} ${appState.year}`, '----------------------------------------'];
+                appState.allPayroll.forEach(r => {
+                    grand += Number(r.totalMoney) || 0;
+                    lines.push(`${r.name} (${formatMoney(r.dailyWage)}/d): ${r.presentDays}P, ${r.halfDays}H, ${r.absentDays}A (${r.payableDays}d) = ${formatMoney(r.totalMoney)}`);
+                });
+                lines.push('----------------------------------------');
+                lines.push(`GRAND TOTAL: ${formatMoney(grand)}`);
+
+                const ta = document.createElement('textarea');
+                ta.value = lines.join('\n');
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('Payroll report copied to clipboard!');
+                } catch (err) {
+                    showToast('Failed to copy report', 'error');
+                } finally {
+                    document.body.removeChild(ta);
+                }
+            });
+
+            els.printReportBtn.addEventListener('click', () => window.print());
+
+            // Populate Year Dropdown & Boot
+            function populateYears() {
+                const cur = today.getFullYear();
+                els.yearSelect.innerHTML = '';
+                for (let y = cur - 3; y <= cur + 3; y++) {
+                    const opt = document.createElement('option');
+                    opt.value = y;
+                    opt.textContent = y;
+                    if (y === appState.year) opt.selected = true;
+                    els.yearSelect.appendChild(opt);
+                }
+            }
+
+            populateYears();
+            checkConnectionAndLoad();
+        });
+    </script>
+</body>
+</html>
